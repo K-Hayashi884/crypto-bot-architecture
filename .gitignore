@@ -1,0 +1,15 @@
+.venv/
+.env
+.env.*
+__pycache__/
+*.pyc
+.pytest_cache/
+artifacts/
+reports/
+data/
+logs/
+*.egg-info/
+dist/
+build/
+
+sandbox_strategies/

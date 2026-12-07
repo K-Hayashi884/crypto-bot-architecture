@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Perp DEX 自動執行・検証基盤 設計メモ | 林 駆</title>
+  <meta name="description" content="林 駆（Kakeru Hayashi）による個人開発プロジェクト「分散型取引所（Perp DEX）向け 自律アルゴリズム研究・自動執行プラットフォーム」の設計解説。" />
+  <meta name="robots" content="noindex, nofollow" />
+  <style>
+    :root {
+      --bg: #fafaf8;
+      --surface: #ffffff;
+      --ink: #1c1917;
+      --ink-sub: #44403c;
+      --ink-muted: #78716c;
+      --line: #e5e5e0;
+      --line-strong: #a8a29e;
+      --accent: #1e3a5f;
+      --accent-hover: #0f2744;
+      --code-bg: #f3f2ee;
+      --note-bg: #f5f4ef;
+      --font-sans: "BIZ UDPGothic", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif;
+      --font-serif: "Yu Mincho", "Hiragino Mincho ProN", Georgia, serif;
+      --font-mono: "Cascadia Code", "Consolas", ui-monospace, SFMono-Regular, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      font-size: 15.5px;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.85;
+      letter-spacing: 0.01em;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: underline;
+      text-decoration-color: rgba(30, 58, 95, 0.35);
+      text-underline-offset: 3px;
+    }
+
+    a:hover {
+      color: var(--accent-hover);
+      text-decoration-color: var(--accent-hover);
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.84em;
+      background: var(--code-bg);
+      padding: 0.1em 0.35em;
+      border-radius: 3px;
+      color: #292524;
+    }
+
+    /* Layout: Editorial Left Rail + Readable Single Column */
+    .page-wrap {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 3rem 1.75rem 5rem;
+      display: grid;
+      grid-template-columns: 220px minmax(0, 1fr);
+      gap: 3.5rem;
+      align-items: start;
+    }
+
+    /* Sidebar TOC */
+    .sidebar {
+      position: sticky;
+      top: 2.5rem;
+      font-size: 0.84rem;
+      color: var(--ink-muted);
+    }
+
+    .sidebar-author {
+      font-weight: 700;
+      font-size: 0.92rem;
+      color: var(--ink);
+      margin-bottom: 0.15rem;
+    }
+
+    .sidebar-role {
+      font-size: 0.78rem;
+      color: var(--ink-muted);
+      margin-bottom: 1.4rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .toc-label {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.06em;
+      color: var(--ink-muted);
+      margin-bottom: 0.6rem;
+    }
+
+    .toc {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .toc a {
+      color: var(--ink-sub);
+      text-decoration: none;
+      display: block;
+      padding-left: 0.65rem;
+      border-left: 2px solid transparent;
+      line-height: 1.45;
+    }
+
+    .toc a:hover {
+      color: var(--ink);
+      border-left-color: var(--accent);
+    }
+
+    .sidebar-meta {
+      border-top: 1px solid var(--line);
+      padding-top: 1rem;
+      font-size: 0.77rem;
+      line-height: 1.6;
+      color: var(--ink-muted);
+    }
+
+    /* Main Content Column */
+    .article {
+      max-width: 740px;
+    }
+
+    .doc-header {
+      padding-bottom: 1.75rem;
+      margin-bottom: 2.25rem;
+      border-bottom: 1px solid var(--ink);
+    }
+
+    .doc-kicker {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--ink-muted);
+      margin-bottom: 0.65rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.55rem, 2.8vw, 2.05rem);
+      font-weight: 700;
+      line-height: 1.38;
+      letter-spacing: -0.01em;
+      color: var(--ink);
+      margin-bottom: 0.9rem;
+    }
+
+    .lead {
+      font-size: 0.96rem;
+      color: var(--ink-sub);
+      margin-bottom: 1.15rem;
+    }
+
+    .meta-line {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem 1.25rem;
+      font-size: 0.82rem;
+      color: var(--ink-muted);
+      font-family: var(--font-mono);
+    }
+
+    .disclosure {
+      margin-top: 1.35rem;
+      padding: 0.85rem 1rem;
+      background: var(--note-bg);
+      border-left: 3px solid var(--line-strong);
+      font-size: 0.84rem;
+      color: var(--ink-sub);
+      line-height: 1.7;
+    }
+
+    /* Sections */
+    section {
+      margin-bottom: 3rem;
+    }
+
+    h2 {
+      font-family: var(--font-serif);
+      font-size: 1.28rem;
+      font-weight: 700;
+      color: var(--ink);
+      padding-bottom: 0.45rem;
+      margin-bottom: 1.1rem;
+      border-bottom: 1px solid var(--line);
+    }
+
+    h3 {
+      font-size: 1.02rem;
+      font-weight: 700;
+      color: var(--ink);
+      margin-top: 1.65rem;
+      margin-bottom: 0.5rem;
+    }
+
+    p {
+      margin-bottom: 0.95rem;
+      color: var(--ink-sub);
+    }
+
+    ul {
+      padding-left: 1.25rem;
+      margin-bottom: 1rem;
+      color: var(--ink-sub);
+    }
+
+    li {
+      margin-bottom: 0.45rem;
+    }
+
+    /* Spec Summary List (plain editorial definition list, not flashy cards) */
+    .spec-list {
+      display: grid;
+      grid-template-columns: 150px 1fr;
+      border-top: 1px solid var(--line);
+      margin: 1.2rem 0 1.4rem;
+      font-size: 0.9rem;
+    }
+
+    .spec-list dt,
+    .spec-list dd {
+      padding: 0.65rem 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .spec-list dt {
+      font-weight: 700;
+      color: var(--ink);
+      padding-right: 1rem;
+    }
+
+    .spec-list dd {
+      color: var(--ink-sub);
+    }
+
+    /* Architecture Diagram Frame */
+    .figure {
+      margin: 1.5rem 0 1.75rem;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      padding: 1.15rem 1.25rem;
+      overflow-x: auto;
+    }
+
+    .arch-svg {
+      width: 100%;
+      min-width: 640px;
+      height: auto;
+      display: block;
+    }
+
+    .figcaption {
+      margin-top: 0.75rem;
+      padding-top: 0.65rem;
+      border-top: 1px solid var(--line);
+      font-size: 0.8rem;
+      color: var(--ink-muted);
+      line-height: 1.6;
+    }
+
+    /* Engineering Entry Divider */
+    .case-block {
+      padding-top: 1.25rem;
+      margin-top: 1.4rem;
+      border-top: 1px dashed var(--line);
+    }
+
+    .case-block:first-of-type {
+      padding-top: 0;
+      margin-top: 0.5rem;
+      border-top: none;
+    }
+
+    .case-block h3 {
+      margin-top: 0;
+    }
+
+    .case-tag {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      color: var(--accent);
+      margin-bottom: 0.25rem;
+    }
+
+    /* Plain Technical Table */
+    .table-wrap {
+      overflow-x: auto;
+      margin: 1.1rem 0 1.4rem;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.87rem;
+      min-width: 540px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 0.65rem 0.75rem;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+
+    th {
+      border-top: 1.5px solid var(--ink);
+      border-bottom: 1px solid var(--ink);
+      font-weight: 700;
+      color: var(--ink);
+      background: transparent;
+      font-size: 0.82rem;
+    }
+
+    td {
+      color: var(--ink-sub);
+    }
+
+    /* Author Footer */
+    .author-links {
+      list-style: none;
+      padding-left: 0;
+      margin-top: 0.8rem;
+      font-size: 0.88rem;
+    }
+
+    .author-links li {
+      margin-bottom: 0.4rem;
+    }
+
+    .author-links span {
+      display: inline-block;
+      width: 118px;
+      color: var(--ink-muted);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+    }
+
+    footer {
+      margin-top: 3.5rem;
+      padding-top: 1.25rem;
+      border-top: 1px solid var(--line);
+      font-size: 0.78rem;
+      color: var(--ink-muted);
+    }
+
+    /* Responsive */
+    @media (max-width: 860px) {
+      .page-wrap {
+        grid-template-columns: 1fr;
+        gap: 1.75rem;
+        padding: 1.75rem 1.25rem 3.5rem;
+      }
+
+      .sidebar {
+        position: static;
+        padding-bottom: 1.25rem;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .toc {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 0.5rem 1rem;
+        margin-bottom: 0.75rem;
+      }
+
+      .toc a {
+        padding-left: 0;
+        border-left: none;
+        text-decoration: underline;
+        text-decoration-color: var(--line-strong);
+      }
+
+      .sidebar-meta {
+        display: none;
+      }
+
+      .spec-list {
+        grid-template-columns: 1fr;
+      }
+
+      .spec-list dt {
+        border-bottom: none;
+        padding-bottom: 0.1rem;
+      }
+
+      .spec-list dd {
+        padding-top: 0.1rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-wrap">
+    <aside class="sidebar" aria-label="目次と概要">
+      <div class="sidebar-author">林 駆（Kakeru Hayashi）</div>
+      <div class="sidebar-role">個人開発 設計ドキュメント</div>
+
+      <div class="toc-label">CONTENTS</div>
+      <ul class="toc">
+        <li><a href="#overview">概要と背景</a></li>
+        <li><a href="#architecture">全体構成</a></li>
+        <li><a href="#notes">実運用で直面した課題と対処</a></li>
+        <li><a href="#safety">安全制御と検証基準</a></li>
+        <li><a href="#stack">使用技術</a></li>
+        <li><a href="#author">制作者</a></li>
+      </ul>
+
+      <div class="sidebar-meta">
+        更新: 2026年12月<br />
+        形態: 個人開発・単独運用<br />
+        ソース: プライベート管理
+      </div>
+    </aside>
+
+    <main class="article">
+      <header class="doc-header">
+        <div class="doc-kicker">Architecture Note / Personal R&amp;D (2025&ndash;Present)</div>
+        <h1>分散型取引所（Perp DEX）向け 自律アルゴリズム研究・自動執行プラットフォーム</h1>
+        <p class="lead">
+          分散型無期限先物取引所（Perp DEX）を対象に、単一証拠金プール上での複数戦略並列運用、統計検証、リスク制御、HTTPS監視およびクラウド退避基盤を単独で設計・運用している個人システムです。拡張モジュールとして異種チェーン6社DEX向けの純Python暗号署名・板監視基盤も実装・実取引検証しています。
+        </p>
+        <div class="meta-line">
+          <span>Python 3.11+</span>
+          <span>Single-Pool Multi-Strategy Live</span>
+          <span>PyTorch / CUDA</span>
+          <span>TLS 1.2+ / Cloudflare HTTP/2</span>
+          <span>GCP Tokyo Failover</span>
+        </div>
+        <div class="disclosure">
+          <strong>公開範囲について：</strong>
+          このページではシステム構成、安全制御、検証の仕組み、運用上のトラブル対応のみを記載しています。売買ロジックの詳細、パラメータ数値、運用金額、口座ID、ウォレットアドレス、実運用URL、認証情報（<code>.env</code>）は非公開とし、コード本体もプライベートリポジトリで管理しています。
+        </div>
+      </header>
+
+      <!-- 1. Overview -->
+      <section id="overview">
+        <h2>1. 概要と背景</h2>
+        <p>
+          大学院（京都大学大学院情報学研究科 首藤研究室）でブロックチェーンの分散処理とゲーム理論を研究していた流れもあり、実際のオンチェーン・分散型取引所（DEX）上で動く自動運用基盤を自分で一から組むことにしました。
+        </p>
+        <p>
+          実資金を扱うシステムは、バグや統計的な錯覚がそのまま金銭的損失につながります。作ってみると、売買ロジックそのものよりも「SDKの依存衝突」「1つの口座で複数戦略を回したときの競合」「入出金による損益の歪み」「過去データへの過学習」「通信切断による監視不能」といった泥臭いインフラ・安全設計の方がはるかに難しく、本プロジェクトの大部分はそこへの対策に充てています。
+        </p>
+
+        <dl class="spec-list">
+          <dt>現在の本番運用</dt>
+          <dd>主力 Perp DEX 1社へ資金を集約し、単一証拠金プール上で複数戦略（市場中立・4Hスイング・1Hデイトレ・指値）＋隔離サブ口座戦略を並列稼働</dd>
+          <dt>マルチDEX拡張基盤</dt>
+          <dd>Ethereum系・Starknet系・Cosmos系を含む最大6社DEX向けの0.25秒非同期板監視・純Python統一署名クライアントを実装・実取引検証済（現在は資本効率と管理集約のため主力1社で運用）</dd>
+          <dt>稼働形態</dt>
+          <dd>Windows側で複数定期タスク・常駐プロセスを完全サイレント実行。計画停止時は東京リージョンのGCP VMへ自動退避</dd>
+          <dt>安全設計の基本</dt>
+          <dd>全スクリプト既定ドライラン。本番発注はCLIフラグと環境変数の二重ゲートを必須化</dd>
+          <dt>検証プロセス</dt>
+          <dd>統計検証ゲートと隔離Paper検証を通過した仮説のみ人間承認で本番へ昇格</dd>
+        </dl>
+      </section>
+
+      <!-- 2. Architecture -->
+      <section id="architecture">
+        <h2>2. 全体構成</h2>
+        <p>
+          研究・検証側の変更が本番発注側へ波及しないよう、システムを4つの層に分けています。研究層から本番執行層への直接書き込みは禁止し、データと権限の境界をディレクトリ・プロセス単位で固定しました。
+        </p>
+
+        <div class="figure">
+          <svg class="arch-svg" viewBox="0 0 920 500" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="システム全体構成図">
+          <svg class="arch-svg" viewBox="0 0 1020 504" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="システム全体構成図">
+            <defs>
+              <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#44403c" />
+              </marker>
+              <marker id="arr-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#1e3a5f" />
+              </marker>
+            </defs>
+
+            <rect x="0" y="0" width="920" height="500" fill="#ffffff" />
+            <rect x="0" y="0" width="1020" height="504" fill="#ffffff" />
+
+            <!-- Layer 1 -->
+            <rect x="16" y="14" width="888" height="94" rx="3" fill="#fafaf8" stroke="#a8a29e" stroke-width="1.2" />
+            <text x="30" y="34" font-family="Consolas, monospace" font-size="11" font-weight="700" fill="#1e3a5f">LAYER 1 : 取引所通信・暗号署名層（主力Perp DEX本番 ＋ マルチDEX拡張クライアント）</text>
+            <rect x="30" y="45" width="265" height="50" rx="2" fill="#ffffff" stroke="#d6d3d1" />
+            <text x="42" y="65" font-family="sans-serif" font-size="11.5" font-weight="700" fill="#1c1917">非同期板監視（0.25s WSS）</text>
+            <text x="42" y="83" font-family="sans-serif" font-size="10" fill="#57534e">欠損レコードのフォールバック読取</text>
+            <rect x="66" y="14" width="888" height="94" rx="3" fill="#fafaf8" stroke="#a8a29e" stroke-width="1.2" />
+            <text x="80" y="34" font-family="Consolas, monospace" font-size="11" font-weight="700" fill="#1e3a5f">LAYER 1 : 取引所通信・暗号署名層（主力Perp DEX本番 ＋ マルチDEX拡張クライアント）</text>
+            <rect x="80" y="45" width="265" height="50" rx="2" fill="#ffffff" stroke="#d6d3d1" />
+            <text x="92" y="65" font-family="sans-serif" font-size="11.5" font-weight="700" fill="#1c1917">非同期板監視（0.25s WSS）</text>
+            <text x="92" y="83" font-family="sans-serif" font-size="10" fill="#57534e">欠損レコードのフォールバック読取</text>
+
+            <rect x="313" y="45" width="290" height="50" rx="2" fill="#ffffff" stroke="#d6d3d1" />
+            <text x="325" y="65" font-family="sans-serif" font-size="11.5" font-weight="700" fill="#1c1917">純Python統一署名クライアント</text>
+            <text x="325" y="83" font-family="sans-serif" font-size="10" fill="#57534e">EIP-712 / Starknet SNIP-12 / Cosmos Protobuf</text>
+            <rect x="363" y="45" width="290" height="50" rx="2" fill="#ffffff" stroke="#d6d3d1" />
+            <text x="375" y="65" font-family="sans-serif" font-size="11.5" font-weight="700" fill="#1c1917">純Python統一署名クライアント</text>
+            <text x="375" y="83" font-family="sans-serif" font-size="10" fill="#57534e">EIP-712 / Starknet SNIP-12 / Cosmos Protobuf</text>
+
+            <rect x="621" y="45" width="269" height="50" rx="2" fill="#ffffff" stroke="#d6d3d1" />
+            <text x="633" y="65" font-family="sans-serif" font-size="11.5" font-weight="700" fill="#1c1917">発注ガードと孤立建玉解消</text>
+            <text x="633" y="83" font-family="sans-serif" font-size="10" fill="#57534e">IOC発注 / クールダウン / 15秒自動決済</text>
+            <rect x="671" y="45" width="269" height="50" rx="2" fill="#ffffff" stroke="#d6d3d1" />
+            <text x="683" y="65" font-family="sans-serif" font-size="11.5" font-weight="700" fill="#1c1917">発注ガードと孤立建玉解消</text>
+            <text x="683" y="83" font-family="sans-serif" font-size="10" fill="#57534e">IOC発注 / クールダウン / 15秒自動決済</text>
+
+            <!-- Layer 2 -->
+            <rect x="16" y="132" width="888" height="114" rx="3" fill="#f5f7fa" stroke="#1e3a5f" stroke-width="1.4" />
+            <text x="30" y="152" font-family="Consolas, monospace" font-size="11" font-weight="700" fill="#1e3a5f">LAYER 2 : 単一証拠金プール・並行制御・安全層（本番保護領域）</text>
+            <rect x="66" y="134" width="888" height="114" rx="3" fill="#f5f7fa" stroke="#1e3a5f" stroke-width="1.4" />
+            <text x="80" y="154" font-family="Consolas, monospace" font-size="11" font-weight="700" fill="#1e3a5f">LAYER 2 : 単一証拠金プール・並行制御・安全層（本番保護領域）</text>
+
+            <rect x="30" y="164" width="204" height="68" rx="2" fill="#ffffff" stroke="#cbd5e1" />
+            <text x="40" y="183" font-family="sans-serif" font-size="11.2" font-weight="700" fill="#1c1917">VirtualSubLedger</text>
+            <text x="40" y="200" font-family="sans-serif" font-size="9.8" fill="#57534e">戦略別建玉・SL/TP独立管理</text>
+            <text x="40" y="216" font-family="sans-serif" font-size="9.8" fill="#57534e">排他ロック / OrderID分離</text>
+            <rect x="80" y="166" width="204" height="68" rx="2" fill="#ffffff" stroke="#cbd5e1" />
+            <text x="90" y="185" font-family="sans-serif" font-size="11.2" font-weight="700" fill="#1c1917">VirtualSubLedger</text>
+            <text x="90" y="202" font-family="sans-serif" font-size="9.8" fill="#57534e">戦略別建玉・SL/TP独立管理</text>
+            <text x="90" y="218" font-family="sans-serif" font-size="9.8" fill="#57534e">排他ロック / OrderID分離</text>
+
+            <rect x="248" y="164" width="204" height="68" rx="2" fill="#ffffff" stroke="#cbd5e1" />
+            <text x="258" y="183" font-family="sans-serif" font-size="11.2" font-weight="700" fill="#1c1917">動的レバレッジ制御</text>
+            <text x="258" y="200" font-family="sans-serif" font-size="9.8" fill="#57534e">ボラ・実口座DD・危機地合いの</text>
+            <text x="258" y="216" font-family="sans-serif" font-size="9.8" fill="#57534e">3係数による連続上限調整</text>
+            <rect x="298" y="166" width="204" height="68" rx="2" fill="#ffffff" stroke="#cbd5e1" />
+            <text x="308" y="185" font-family="sans-serif" font-size="11.2" font-weight="700" fill="#1c1917">動的レバレッジ制御</text>
+            <text x="308" y="202" font-family="sans-serif" font-size="9.8" fill="#57534e">ボラ・実口座DD・危機地合いの</text>
+            <text x="308" y="218" font-family="sans-serif" font-size="9.8" fill="#57534e">3係数による連続上限調整</text>
+
+            <rect x="466" y="164" width="204" height="68" rx="2" fill="#ffffff" stroke="#cbd5e1" />
+            <text x="476" y="183" font-family="sans-serif" font-size="11.2" font-weight="700" fill="#1c1917">二重ゲート &amp; 停止装置</text>
+            <text x="476" y="200" font-family="sans-serif" font-size="9.8" fill="#57534e">CLI+環境変数必須 / 24h停止</text>
+            <text x="476" y="216" font-family="sans-serif" font-size="9.8" fill="#57534e">銘柄・クロス集中上限 / Kill Switch</text>
+            <rect x="516" y="166" width="204" height="68" rx="2" fill="#ffffff" stroke="#cbd5e1" />
+            <text x="526" y="185" font-family="sans-serif" font-size="11.2" font-weight="700" fill="#1c1917">二重ゲート &amp; 停止装置</text>
+            <text x="526" y="202" font-family="sans-serif" font-size="9.8" fill="#57534e">CLI+環境変数必須 / 24h停止</text>
+            <text x="526" y="218" font-family="sans-serif" font-size="9.8" fill="#57534e">銘柄・クロス集中上限 / Kill Switch</text>
+
+            <rect x="684" y="164" width="206" height="68" rx="2" fill="#ffffff" stroke="#cbd5e1" />
+            <text x="694" y="183" font-family="sans-serif" font-size="11.2" font-weight="700" fill="#1c1917">監視と出入金除外会計</text>
+            <text x="694" y="200" font-family="sans-serif" font-size="9.8" fill="#57534e">5分ネットSL/TP監視</text>
+            <text x="694" y="216" font-family="sans-serif" font-size="9.8" fill="#57534e">API自動同期・段差ゼロ計測</text>
+            <rect x="734" y="166" width="206" height="68" rx="2" fill="#ffffff" stroke="#cbd5e1" />
+            <text x="744" y="185" font-family="sans-serif" font-size="11.2" font-weight="700" fill="#1c1917">監視と出入金除外会計</text>
+            <text x="744" y="202" font-family="sans-serif" font-size="9.8" fill="#57534e">5分ネットSL/TP監視</text>
+            <text x="744" y="218" font-family="sans-serif" font-size="9.8" fill="#57534e">API自動同期・段差ゼロ計測</text>
+
+            <!-- Layer 3 -->
+            <rect x="16" y="272" width="888" height="100" rx="3" fill="#fafaf8" stroke="#a8a29e" stroke-width="1.2" />
+            <text x="30" y="292" font-family="Consolas, monospace" font-size="11" font-weight="700" fill="#44403c">LAYER 3 : GPU機械学習・統計検証・LLM自律研究層（本番から隔離）</text>
+            <rect x="66" y="276" width="888" height="100" rx="3" fill="#fafaf8" stroke="#a8a29e" stroke-width="1.2" />
+            <text x="80" y="296" font-family="Consolas, monospace" font-size="11" font-weight="700" fill="#44403c">LAYER 3 : GPU機械学習・統計検証・LLM自律研究層（本番から隔離）</text>
+
+            <rect x="30" y="304" width="265" height="54" rx="2" fill="#ffffff" stroke="#d6d3d1" />
+            <text x="42" y="324" font-family="sans-serif" font-size="11.5" font-weight="700" fill="#1c1917">PyTorch / CUDA アンサンブル</text>
+            <text x="42" y="342" font-family="sans-serif" font-size="10" fill="#57534e">マルチシード学習・厳格因果特徴量</text>
+            <rect x="80" y="308" width="265" height="54" rx="2" fill="#ffffff" stroke="#d6d3d1" />
+            <text x="92" y="328" font-family="sans-serif" font-size="11.5" font-weight="700" fill="#1c1917">PyTorch / CUDA アンサンブル</text>
+            <text x="92" y="346" font-family="sans-serif" font-size="10" fill="#57534e">マルチシード学習・厳格因果特徴量</text>
+
+            <rect x="313" y="304" width="290" height="54" rx="2" fill="#ffffff" stroke="#d6d3d1" />
+            <text x="325" y="324" font-family="sans-serif" font-size="11.5" font-weight="700" fill="#1c1917">7段階過学習防止ゲート</text>
+            <text x="325" y="342" font-family="sans-serif" font-size="10" fill="#57534e">OOS / 2xコスト / 上位除外 / ブートストラップ</text>
+            <rect x="363" y="308" width="290" height="54" rx="2" fill="#ffffff" stroke="#d6d3d1" />
+            <text x="375" y="328" font-family="sans-serif" font-size="11.5" font-weight="700" fill="#1c1917">7段階過学習防止ゲート</text>
+            <text x="375" y="346" font-family="sans-serif" font-size="10" fill="#57534e">OOS / 2xコスト / 上位除外 / ブートストラップ</text>
+
+            <rect x="621" y="304" width="269" height="54" rx="2" fill="#ffffff" stroke="#d6d3d1" />
+            <text x="633" y="324" font-family="sans-serif" font-size="11.5" font-weight="700" fill="#1c1917">LLM探索と隔離パッチ検証</text>
+            <text x="633" y="342" font-family="sans-serif" font-size="10" fill="#57534e">検証台帳自動記録 / git worktree テスト</text>
+            <rect x="671" y="308" width="269" height="54" rx="2" fill="#ffffff" stroke="#d6d3d1" />
+            <text x="683" y="328" font-family="sans-serif" font-size="11.5" font-weight="700" fill="#1c1917">LLM探索と隔離パッチ検証</text>
+            <text x="683" y="346" font-family="sans-serif" font-size="10" fill="#57534e">検証台帳自動記録 / git worktree テスト</text>
+
+            <!-- Layer 4 -->
+            <rect x="16" y="396" width="888" height="90" rx="3" fill="#292524" stroke="#1c1917" stroke-width="1.2" />
+            <text x="30" y="416" font-family="Consolas, monospace" font-size="11" font-weight="700" fill="#e7e5e4">LAYER 4 : 監視・定期実行・クラウド退避層</text>
+            <rect x="66" y="400" width="888" height="90" rx="3" fill="#292524" stroke="#1c1917" stroke-width="1.2" />
+            <text x="80" y="420" font-family="Consolas, monospace" font-size="11" font-weight="700" fill="#e7e5e4">LAYER 4 : 監視・定期実行・クラウド退避層</text>
+
+            <rect x="30" y="427" width="265" height="46" rx="2" fill="#3f3b38" stroke="#57534e" />
+            <text x="42" y="446" font-family="sans-serif" font-size="11.2" font-weight="700" fill="#fafaf9">非ブロッキングHTTPS監視画面</text>
+            <text x="42" y="463" font-family="sans-serif" font-size="9.8" fill="#d6d3d1">TLS 1.2+ / SWRキャッシュ / Cloudflare HTTP/2</text>
+            <rect x="80" y="431" width="265" height="46" rx="2" fill="#3f3b38" stroke="#57534e" />
+            <text x="92" y="450" font-family="sans-serif" font-size="11.2" font-weight="700" fill="#fafaf9">非ブロッキングHTTPS監視画面</text>
+            <text x="92" y="467" font-family="sans-serif" font-size="9.8" fill="#d6d3d1">TLS 1.2+ / SWRキャッシュ / Cloudflare HTTP/2</text>
+
+            <rect x="313" y="427" width="290" height="46" rx="2" fill="#3f3b38" stroke="#57534e" />
+            <text x="325" y="446" font-family="sans-serif" font-size="11.2" font-weight="700" fill="#fafaf9">18タスク完全サイレント運用</text>
+            <text x="325" y="463" font-family="sans-serif" font-size="9.8" fill="#d6d3d1">pythonw無音常駐 / 5分死活監視・自動復旧</text>
+            <rect x="363" y="431" width="290" height="46" rx="2" fill="#3f3b38" stroke="#57534e" />
+            <text x="375" y="450" font-family="sans-serif" font-size="11.2" font-weight="700" fill="#fafaf9">18タスク完全サイレント運用</text>
+            <text x="375" y="467" font-family="sans-serif" font-size="9.8" fill="#d6d3d1">pythonw無音常駐 / 5分死活監視・自動復旧</text>
+
+            <rect x="621" y="427" width="269" height="46" rx="2" fill="#3f3b38" stroke="#57534e" />
+            <text x="633" y="446" font-family="sans-serif" font-size="11.2" font-weight="700" fill="#fafaf9">東京GCP自動退避サーバー</text>
+            <text x="633" y="463" font-family="sans-serif" font-size="9.8" fill="#d6d3d1">Event ID 1074起動 / 秘密鍵除外30分同期</text>
+            <rect x="671" y="431" width="269" height="46" rx="2" fill="#3f3b38" stroke="#57534e" />
+            <text x="683" y="450" font-family="sans-serif" font-size="11.2" font-weight="700" fill="#fafaf9">東京GCP自動退避サーバー</text>
+            <text x="683" y="467" font-family="sans-serif" font-size="9.8" fill="#d6d3d1">Event ID 1074起動 / 秘密鍵除外30分同期</text>
+
+            <!-- Arrows -->
+            <line x1="162" y1="108" x2="162" y2="132" stroke="#44403c" stroke-width="1.5" marker-end="url(#arr)" />
+            <line x1="458" y1="132" x2="458" y2="108" stroke="#44403c" stroke-width="1.5" marker-end="url(#arr)" />
+            <line x1="755" y1="108" x2="755" y2="132" stroke="#44403c" stroke-width="1.5" marker-end="url(#arr)" />
+            <!-- Between Layer 1 & Layer 2 -->
+            <line x1="212" y1="108" x2="212" y2="132" stroke="#44403c" stroke-width="1.5" marker-end="url(#arr)" />
+            <line x1="508" y1="134" x2="508" y2="110" stroke="#44403c" stroke-width="1.5" marker-end="url(#arr)" />
+            <line x1="805" y1="108" x2="805" y2="132" stroke="#44403c" stroke-width="1.5" marker-end="url(#arr)" />
+
+            <line x1="458" y1="272" x2="458" y2="246" stroke="#1e3a5f" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr)" />
+            <text x="468" y="263" font-family="sans-serif" font-size="9.8" fill="#1e3a5f">7ゲート＋隔離Paper通過後、人間承認で昇格</text>
+            <!-- Between Layer 3 & Layer 2 -->
+            <line x1="508" y1="276" x2="508" y2="250" stroke="#1e3a5f" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-accent)" />
+            <text x="518" y="266" font-family="sans-serif" font-size="9.8" fill="#1e3a5f">7ゲート＋隔離Paper通過後、人間承認で昇格</text>
+
+            <line x1="162" y1="246" x2="162" y2="396" stroke="#78716c" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#arr)" />
+            <line x1="755" y1="396" x2="755" y2="246" stroke="#78716c" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#arr)" />
+            <!-- Outer Left Gutter: Layer 2 -> Layer 4 (Status / Accounting Logs) -->
+            <path d="M 66 192 H 34 V 446 H 63" fill="none" stroke="#78716c" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arr)" />
+            <text x="20" y="320" font-family="sans-serif" font-size="9.5" fill="#57534e" text-anchor="middle" transform="rotate(-90 20 320)">状態・損益ログ連携</text>
+
+            <!-- Outer Right Gutter: Layer 4 -> Layer 2 (Monitoring / Kill Switch) -->
+            <path d="M 954 446 H 986 V 192 H 957" fill="none" stroke="#78716c" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arr)" />
+            <text x="1002" y="320" font-family="sans-serif" font-size="9.5" fill="#57534e" text-anchor="middle" transform="rotate(90 1002 320)">監視・緊急停止 (Kill Switch)</text>
+          </svg>
+          <div class="figcaption">
+            図1: 4層構成の全体像。研究層（Layer 3）は本番執行層（Layer 2）へ直接介入できず、監視層（Layer 4）からは状態確認と緊急停止（Kill Switch）のみ実行できる構造にしている。
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Engineering Notes -->
+      <section id="notes">
+        <h2>3. 実運用で直面した課題と対処</h2>
+        <p>
+          実際に動かして初めて表面化した不具合や運用リスクのうち、設計を見直して潰した主な項目をまとめます。
+        </p>
+
+        <div class="case-block">
+          <div class="case-tag">PROTOCOL &amp; CRYPTOGRAPHY</div>
+          <h3>3.1 公式SDKの依存衝突と異種ブロックチェーン署名の自前実装（拡張検証）</h3>
+          <p>
+            取引所間アービトラージの検証およびマルチDEX対応の拡張を進める過程で、Ethereum系（EIP-712）、Starknet系（SNIP-12）、Cosmos系（Protobuf + secp256k1）と署名方式が異なる最大6社のDEX接続を実装しました。当初は各社の公式SDKを組み合わせていましたが、<code>websockets</code> のバージョン競合や非同期処理との非互換、バイナリ板配信で先頭価格が空値（<code>INT64_MIN</code>）になるエッジケースが頻発しました。
+          </p>
+          <p>
+            そこで重い公式SDKへの依存を極力外し、EIP-712・Starknet SNIP-12・Cosmos Protobuf 短期IOC発注（ABCI経由での認証子ID自動検出を含む）を純Pythonの共通クライアントとして自前実装しました。板フィードも欠損時のフォールバック読み取りを入れ、片脚約定の放置を防ぐ15秒孤立ポジション自動解消（Orphan Flatten）まで組んで実取引検証まで行っています。現在は資本効率と管理コストの判断から本番運用資金は主力DEX 1社へ集約し、複数戦略の並列運用を中心に稼働させています。
+          </p>
+        </div>
+
+        <div class="case-block">
+          <div class="case-tag">CONCURRENCY &amp; ACCOUNTING</div>
+          <h3>3.2 単一証拠金プールの競合防止と入出金除外会計</h3>
+          <p>
+            1つの証拠金口座上で性質の異なる複数戦略を並列実行すると、同時発注の競合や、逆方向ポジションが相殺された際に損切り注文が消える「裸ポジション化」が起きます。また、口座へ入出金を行うたびに資産推移グラフに段差ができ、ドローダウン（資産下落）停止ガードが誤作動する問題も出ました。
+          </p>
+          <ul>
+            <li><strong>仮想サブ口座台帳（VirtualSubLedger）</strong>：戦略ごとの保有数量・平均建値・SL/TPを台帳側で独立管理し、取引所へはネット合算で発注。全プロセス共通の排他ファイルロックと、戦略別の Client Order ID 名前空間分離で競合を防いでいます。</li>
+            <li><strong>5分監視ウォッチドッグ</strong>：複数戦略が重複保有する銘柄のネット損切りを独立プロセスで5分ごとに確認し、保護されていない建玉が残らないようにしています。</li>
+            <li><strong>入出金自動同期による段差ゼロ会計</strong>：元本台帳と取引所の入出金履歴API（<code>tx_id</code> 重複排除付き）を同期し、入出金や別戦略の損益を除外した純粋な運用成績と、誤作動しない24時間損失停止ガードを分離しました。</li>
+          </ul>
+        </div>
+
+        <div class="case-block">
+          <div class="case-tag">RISK GOVERNANCE</div>
+          <h3>3.3 動的リスク制御と「手動介入による破損」の教訓</h3>
+          <p>
+            固定倍率のまま運用すると暴落局面での下落幅が大きくなりすぎ、また方向性の異なる複数戦略が同じ銘柄へ同方向に積み上がる相関リスクも生じます。さらに実運用のログ監査では、短期の損失を見て手動で建玉をいじったケースが損失の大半を占めており、人の反応的な介入やパラメータ微調整（反応的過学習）自体がシステムを壊す要因だと分かりました。
+          </p>
+          <p>
+            現在は、市場のボラティリティ（変動率）・実口座ドローダウン・危機地合いの3係数から連続的に上限倍率を落とす動的制御と、単一銘柄上限および戦略を跨ぐ同方向集中上限を入れています。運用面でも「稼働中のボット建玉への手動介入禁止」「一定期間のパラメータ凍結」「実装ズレ（シャドーバックテスト）または統計的下側基準を下回った場合のみ見直す」という事前登録ルールを明文化しました。
+          </p>
+        </div>
+
+        <div class="case-block">
+          <div class="case-tag">ML &amp; VALIDATION</div>
+          <h3>3.4 過学習を弾く7段階検証ゲートと自律探索ループ</h3>
+          <p>
+            時系列データの過去検証では、わずかな未来情報の混入（ルックアヘッド）や過剰な条件追加だけで見かけ上は綺麗な成績が出てしまいます。PyTorch / CUDA 上でのマルチシード・メタ学習アンサンブルと並行し、すべての仮説を同じ基準で落とす7段階の自動検証ゲートを作りました。
+          </p>
+          <ul>
+            <li>未来情報参照ゼロの因果性チェックと有界リスク確認</li>
+            <li>学習期間（IS）と未知期間（OOS）双方のシャープレシオ・最大下落幅確認</li>
+            <li>上位5トレードを除外してもプラスを維持するか（まぐれ当たり排除）</li>
+            <li>取引コストを2倍に悪化させた負荷テスト、銘柄除外検証、ブロックブートストラップ検定</li>
+          </ul>
+          <p>
+            また、LLMに仮説生成から検証実行までを回させる自律研究ループでは、不採用になった仮説と棄却理由を自動で検証台帳へ記録し、同じ失敗を何度も再検証しない仕組みにしています。自己改善パッチの試行時は <code>git worktree</code> で隔離ブランチを切り、単体テストを通した上で人間がレビューする流れを徹底しています。
+          </p>
+        </div>
+
+        <div class="case-block">
+          <div class="case-tag">INFRASTRUCTURE &amp; SRE</div>
+          <h3>3.5 非ブロッキングHTTPS監視とCloudflare HTTP/2・GCP自動退避</h3>
+          <p>
+            外出先からスマートフォンで全戦略の状態確認と緊急停止ができるよう、ローカルHTTPS監視サーバーを Cloudflare Named Tunnel 越しに公開しています。当初、同期TLSハンドシェイクによる応答詰まりと、QUIC（UDPベース通信）の37〜54秒周期のタイムアウト切断に伴う <code>502 Bad Gateway</code> が発生しました。
+          </p>
+          <p>
+            TLSハンドシェイクをワーカースレッド側へ分離した非ブロッキングサーバー（TLS 1.2+ / HTTP/1.1 Keep-Alive / gzip / SWR裏側非同期キャッシュ / Basic認証）へ書き換え、トンネルを TCPベースの <strong>HTTP/2</strong> へ固定することで切断を解消しました。Windows側の18タスクは <code>pythonw.exe</code> 経由でウィンドウ表示ゼロのまま常駐させ、計画シャットダウン（Windows Event ID 1074）を検知した際は東京リージョンの GCP VM を非同期起動し、秘密鍵を除外したプロジェクト一式を30分ごとに同期する退避構成を置いています。
+          </p>
+        </div>
+      </section>
+
+      <!-- 4. Safety Matrix -->
+      <section id="safety">
+        <h2>4. フェーズ別の安全制御まとめ</h2>
+        <p>単一のガードに頼らず、開発から異常発生時までフェーズごとに独立した歯止めを置いています。</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width: 17%;">フェーズ</th>
+                <th style="width: 29%;">仕組み</th>
+                <th>防ぎたい事故</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>開発・改修</td>
+                <td>保護領域分離 / <code>git worktree</code> 隔離 / <code>pytest</code></td>
+                <td>研究コードやAI自動パッチによる本番執行・会計モジュールの誤破壊</td>
+              </tr>
+              <tr>
+                <td>採用審査</td>
+                <td>7段階統計検証ゲート / 隔離Paper検証</td>
+                <td>ルックアヘッド・過学習・コスト負けする偽エッジの本番流入</td>
+              </tr>
+              <tr>
+                <td>起動時</td>
+                <td>二重ゲート（CLIフラグ + 環境変数）</td>
+                <td>テスト実行やコマンド誤入力による意図しない本番発注</td>
+              </tr>
+              <tr>
+                <td>発注直前</td>
+                <td>排他ロック / 事前最大損失チェック / 集中上限</td>
+                <td>同時発注競合、単一トレードの過大損失、複数戦略の同方向二重積み増し</td>
+              </tr>
+              <tr>
+                <td>稼働中</td>
+                <td>5分NetWatch / 15秒Orphan Flatten</td>
+                <td>ネット相殺後の裸ポジション放置、取引所間の片脚約定放置</td>
+              </tr>
+              <tr>
+                <td>異常時</td>
+                <td>24h損失停止 / Kill Switch / GCP退避</td>
+                <td>急落時の連鎖損失、入出金による停止誤作動、自宅PC停止時の監視不能</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 5. Tech Stack -->
+      <section id="stack">
+        <h2>5. 使用技術</h2>
+        <dl class="spec-list">
+          <dt>言語・実行環境</dt>
+          <dd>Python 3.11+ (asyncio / Threading)、PowerShell、HTML / CSS / SVG</dd>
+          <dt>通信・暗号署名</dt>
+          <dd>WebSocket、REST、ABCI、Ethereum EIP-712、Starknet SNIP-12、Cosmos Protobuf (secp256k1)</dd>
+          <dt>機械学習・AI</dt>
+          <dd>PyTorch / CUDA、ブロックブートストラップ統計検証、LLM自律探索オーケストレーション</dd>
+          <dt>監視・ネットワーク</dt>
+          <dd>TLS 1.2+ 非ブロッキングHTTPSサーバー、Cloudflare Named Tunnel (HTTP/2)、Basic認証</dd>
+          <dt>インフラ・品質管理</dt>
+          <dd>GCP (Tokyo VM / IAM最小権限)、Windows Task Scheduler、systemd、pytest、git worktree、ADR Wiki</dd>
+        </dl>
+      </section>
+
+      <!-- 6. Author -->
+      <section id="author">
+        <h2>6. 制作者について</h2>
+        <p>
+          <strong>林 駆（Kakeru Hayashi）</strong>。京都大学工学部電気電子工学科卒、同大学大学院情報学研究科 社会情報学専攻（首藤研究室）修了。京都大学発のSIスタートアップ（株式会社DeMiA・創業メンバー、2022年に株式会社SHIFTへ売却）でのフルスタック開発・チームマネジメント、AIベンチャーでの強化学習R&amp;Dを経て、現在はアクセンチュア株式会社にてAWS基盤上の大規模EC性能改善や、大学向けアプリ・教職員向け運用システムのフルスクラッチ開発・リリースに従事しています。
+        </p>
+
+        <ul class="author-links">
+          <li>
+            <span>IEEE BCCA 2025</span>
+            <a href="https://doi.org/10.1109/BCCA66705.2025.11229776" target="_blank" rel="noopener noreferrer">An Experimental Analysis of Blockchain Mining Using Game Theory (DOI)</a>
+          </li>
+          <li>
+            <span>LINE Intern</span>
+            <a href="https://engineering.linecorp.com/ja/blog/internship-2022-hackathon-report" target="_blank" rel="noopener noreferrer">LINE Engineering Blog: 2022 Summer Internship Hackathon Report</a>
+          </li>
+          <li>
+            <span>GitHub</span>
+            <a href="https://github.com/K-Hayashi884" target="_blank" rel="noopener noreferrer">https://github.com/K-Hayashi884</a>
+          </li>
+        </ul>
+      </section>
+
+      <footer>
+        &copy; 2026 Kakeru Hayashi &mdash; Personal R&amp;D Architecture Note (Parameters, credentials, and live endpoints omitted)
+      </footer>
+    </main>
+  </div>
+</body>
+</html>
